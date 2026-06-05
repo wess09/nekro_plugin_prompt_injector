@@ -92,7 +92,7 @@ async def save_all_prompts(chat_key: str, prompts: Dict[str, PromptItem]):
     await plugin.store.set(
         chat_key=chat_key,
         store_key="prompts",
-        value=prompts_data
+        value=json.dumps(prompts_data, ensure_ascii=False)
     )
 
 # ========== 配置类 ==========
