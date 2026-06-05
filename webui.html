@@ -1,0 +1,1192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>提示词注入器 - WebUI</title>
+    <!-- 引入 Material Design Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --md-sys-color-primary: #6750A4;
+            --md-sys-color-on-primary: #FFFFFF;
+            --md-sys-color-primary-container: #EADDFF;
+            --md-sys-color-on-primary-container: #21005D;
+            
+            --md-sys-color-secondary: #625B71;
+            --md-sys-color-on-secondary: #FFFFFF;
+            --md-sys-color-secondary-container: #E8DEF8;
+            --md-sys-color-on-secondary-container: #1D192B;
+            
+            --md-sys-color-error: #B3261E;
+            --md-sys-color-on-error: #FFFFFF;
+            --md-sys-color-error-container: #F9DEDC;
+            --md-sys-color-on-error-container: #410E0B;
+            
+            --md-sys-color-background: #FFFBFE;
+            --md-sys-color-on-background: #1C1B1F;
+            --md-sys-color-surface: #FFFBFE;
+            --md-sys-color-on-surface: #1C1B1F;
+            --md-sys-color-surface-variant: #E7E0EC;
+            --md-sys-color-on-surface-variant: #49454F;
+            --md-sys-color-outline: #79747E;
+            --md-sys-color-outline-variant: #CAC4D0;
+            
+            --md-sys-color-surface-container-low: #F7F2F9;
+            --md-sys-color-surface-container: #F3EDF7;
+            --md-sys-color-surface-container-high: #ECE6F0;
+            --md-sys-color-surface-container-highest: #E6E0E9;
+            
+            --md-elevation-1: 0px 1px 2px 0px rgba(0, 0, 0, 0.3), 0px 1px 3px 1px rgba(0, 0, 0, 0.15);
+            --md-elevation-2: 0px 1px 2px 0px rgba(0, 0, 0, 0.3), 0px 2px 6px 2px rgba(0, 0, 0, 0.15);
+            --md-elevation-3: 0px 1px 3px 0px rgba(0, 0, 0, 0.3), 0px 4px 8px 3px rgba(0, 0, 0, 0.15);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--md-sys-color-surface-container-low);
+            color: var(--md-sys-color-on-background);
+            line-height: 1.5;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1000px;
+            background: var(--md-sys-color-surface);
+            border-radius: 28px;
+            overflow: hidden;
+            box-shadow: var(--md-elevation-1);
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--md-sys-color-surface-variant);
+        }
+
+        .header {
+            background-color: var(--md-sys-color-surface-container);
+            padding: 40px 32px;
+            text-align: center;
+            border-bottom: 1px solid var(--md-sys-color-surface-variant);
+        }
+
+        .header-icon {
+            font-size: 48px;
+            color: var(--md-sys-color-primary);
+            margin-bottom: 16px;
+            display: inline-block;
+        }
+
+        .header h1 {
+            font-size: 2.25rem;
+            font-weight: 400;
+            color: var(--md-sys-color-on-surface);
+            margin-bottom: 8px;
+        }
+
+        .header p {
+            font-size: 1rem;
+            color: var(--md-sys-color-on-surface-variant);
+        }
+
+        .content { padding: 32px; flex: 1; }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid var(--md-sys-color-surface-variant);
+            margin-bottom: 32px;
+        }
+
+        .tab {
+            flex: 1;
+            text-align: center;
+            padding: 16px;
+            cursor: pointer;
+            font-weight: 500;
+            color: var(--md-sys-color-on-surface-variant);
+            position: relative;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+        }
+
+        .tab i { font-size: 20px; }
+
+        .tab:hover { background-color: rgba(28, 27, 31, 0.04); }
+
+        .tab.active { color: var(--md-sys-color-primary); }
+
+        .tab.active::after {
+            content: '';
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background-color: var(--md-sys-color-primary);
+            border-radius: 3px 3px 0 0;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .tab-content.active { display: block; }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .form-group { margin-bottom: 24px; }
+
+        .form-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-size: 0.875rem;
+            color: var(--md-sys-color-on-surface-variant);
+            font-weight: 500;
+        }
+
+        .md-input {
+            width: 100%;
+            padding: 16px;
+            background-color: var(--md-sys-color-surface-container-highest);
+            border: none;
+            border-bottom: 1px solid var(--md-sys-color-on-surface-variant);
+            border-radius: 4px 4px 0 0;
+            font-size: 1rem;
+            color: var(--md-sys-color-on-surface);
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .md-input:focus {
+            outline: none;
+            border-bottom: 2px solid var(--md-sys-color-primary);
+            background-color: var(--md-sys-color-surface-variant);
+        }
+        
+        textarea.md-input {
+            min-height: 120px;
+            resize: vertical;
+        }
+
+        .form-row { display: flex; gap: 24px; }
+        .form-row .form-group { flex: 1; }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 24px;
+            border-radius: 20px;
+            font-size: 0.875rem;
+            font-weight: 500;
+            cursor: pointer;
+            border: none;
+            transition: all 0.2s;
+            font-family: inherit;
+            height: 40px;
+        }
+        
+        .btn i { font-size: 18px; }
+
+        .btn-filled {
+            background-color: var(--md-sys-color-primary);
+            color: var(--md-sys-color-on-primary);
+        }
+
+        .btn-filled:hover {
+            box-shadow: var(--md-elevation-1);
+            background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+        }
+
+        .btn-tonal {
+            background-color: var(--md-sys-color-secondary-container);
+            color: var(--md-sys-color-on-secondary-container);
+        }
+
+        .btn-tonal:hover {
+            background-image: linear-gradient(rgba(29, 25, 43, 0.08), rgba(29, 25, 43, 0.08));
+        }
+
+        .btn-error {
+            background-color: var(--md-sys-color-error-container);
+            color: var(--md-sys-color-on-error-container);
+        }
+
+        .btn-error:hover {
+            background-color: var(--md-sys-color-error);
+            color: var(--md-sys-color-on-error);
+        }
+
+        .btn-outlined {
+            background-color: transparent;
+            border: 1px solid var(--md-sys-color-outline);
+            color: var(--md-sys-color-primary);
+        }
+
+        .btn-outlined:hover {
+            background-color: rgba(103, 80, 164, 0.08);
+        }
+        
+        .btn-success {
+            background-color: #146c2e;
+            color: white;
+        }
+        .btn-success:hover {
+            box-shadow: var(--md-elevation-1);
+            background-image: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08));
+        }
+
+        .md-switch-wrapper {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            color: var(--md-sys-color-on-surface);
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+        
+        .md-switch {
+            position: relative;
+            display: inline-block;
+            width: 52px;
+            height: 32px;
+        }
+
+        .md-switch input { opacity: 0; width: 0; height: 0; }
+
+        .switch-track {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--md-sys-color-surface-container-highest);
+            border: 2px solid var(--md-sys-color-outline);
+            border-radius: 16px;
+            transition: .3s;
+        }
+
+        .switch-thumb {
+            position: absolute;
+            height: 16px; width: 16px;
+            left: 6px; bottom: 6px;
+            background-color: var(--md-sys-color-outline);
+            border-radius: 50%;
+            transition: .3s;
+        }
+
+        input:checked + .switch-track {
+            background-color: var(--md-sys-color-primary);
+            border-color: var(--md-sys-color-primary);
+        }
+
+        input:checked + .switch-track .switch-thumb {
+            transform: translateX(20px);
+            background-color: var(--md-sys-color-on-primary);
+            width: 24px; height: 24px;
+            left: 2px; bottom: 2px;
+        }
+
+        .md-checkbox-wrapper {
+            display: inline-flex;
+            align-items: center;
+            gap: 12px;
+            cursor: pointer;
+            font-size: 0.875rem;
+            color: var(--md-sys-color-on-surface);
+        }
+
+        .md-checkbox {
+            position: relative;
+            display: inline-block;
+            width: 18px; height: 18px;
+            border: 2px solid var(--md-sys-color-on-surface-variant);
+            border-radius: 2px;
+            transition: .2s;
+        }
+        
+        .md-checkbox::after {
+            content: '';
+            position: absolute;
+            display: none;
+            left: 4px; top: 0px;
+            width: 4px; height: 10px;
+            border: solid var(--md-sys-color-on-primary);
+            border-width: 0 2px 2px 0;
+            transform: rotate(45deg);
+        }
+
+        .md-checkbox-wrapper input:checked + .md-checkbox {
+            background-color: var(--md-sys-color-primary);
+            border-color: var(--md-sys-color-primary);
+        }
+
+        .md-checkbox-wrapper input:checked + .md-checkbox::after { display: block; }
+        .md-checkbox-wrapper input { display: none; }
+
+        .chat-key-selector {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            margin-bottom: 32px;
+            padding: 24px;
+            background: var(--md-sys-color-surface-container);
+            border-radius: 16px;
+        }
+
+        .chat-key-selector .md-input {
+            flex: 1; margin-bottom: 0; border-radius: 4px;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 32px;
+        }
+
+        .stat-card {
+            background: var(--md-sys-color-primary-container);
+            color: var(--md-sys-color-on-primary-container);
+            padding: 24px;
+            border-radius: 16px;
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+        }
+        
+        .stat-card i {
+            font-size: 32px;
+            margin-bottom: 12px;
+            color: var(--md-sys-color-primary);
+        }
+
+        .stat-card h3 {
+            font-size: 2.5rem;
+            font-weight: 400;
+            margin-bottom: 4px;
+        }
+
+        .stat-card p {
+            font-size: 0.875rem;
+            font-weight: 500;
+        }
+
+        .prompt-list { display: flex; flex-direction: column; gap: 16px; }
+
+        .prompt-item {
+            background: var(--md-sys-color-surface);
+            border: 1px solid var(--md-sys-color-outline-variant);
+            border-radius: 16px;
+            padding: 20px;
+            transition: all 0.2s;
+        }
+
+        .prompt-item:hover { box-shadow: var(--md-elevation-1); }
+
+        .prompt-item.disabled {
+            background: var(--md-sys-color-surface-container-low);
+            opacity: 0.8;
+        }
+
+        .prompt-header {
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;
+        }
+
+        .prompt-id {
+            background: var(--md-sys-color-secondary-container);
+            color: var(--md-sys-color-on-secondary-container);
+            padding: 4px 8px; border-radius: 8px;
+            font-family: monospace; font-size: 0.875rem; font-weight: 500;
+        }
+
+        .prompt-meta-top { display: flex; align-items: center; gap: 12px; }
+        
+        .prompt-meta-top .priority {
+            color: var(--md-sys-color-on-surface-variant);
+            font-size: 0.875rem; display: flex; align-items: center; gap: 4px;
+        }
+
+        .prompt-content {
+            background: var(--md-sys-color-surface-container);
+            color: var(--md-sys-color-on-surface);
+            padding: 16px; border-radius: 12px; margin: 16px 0;
+            white-space: pre-wrap; word-break: break-word; font-size: 0.95rem; line-height: 1.6;
+        }
+
+        .prompt-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+
+        .tag {
+            background: transparent;
+            color: var(--md-sys-color-primary);
+            border: 1px solid var(--md-sys-color-outline);
+            padding: 4px 12px; border-radius: 8px;
+            font-size: 0.75rem; font-weight: 500;
+            display: flex; align-items: center; gap: 4px;
+        }
+
+        .prompt-footer {
+            display: flex; justify-content: space-between; align-items: flex-end;
+            margin-top: 16px; border-top: 1px dashed var(--md-sys-color-outline-variant); padding-top: 16px;
+        }
+
+        .prompt-dates {
+            display: flex; flex-direction: column; gap: 4px;
+            color: var(--md-sys-color-on-surface-variant); font-size: 0.75rem;
+        }
+
+        .prompt-dates i { font-size: 14px; vertical-align: middle; margin-right: 4px; }
+
+        .prompt-actions { display: flex; gap: 8px; }
+        
+        .batch-actions {
+            display: flex; gap: 12px; margin-bottom: 24px; padding: 16px;
+            background: var(--md-sys-color-surface-container); border-radius: 16px;
+            align-items: center; flex-wrap: wrap;
+        }
+
+        .modal {
+            display: none; position: fixed; z-index: 1000; left: 0; top: 0;
+            width: 100%; height: 100%;
+            background: rgba(0, 0, 0, 0.32); backdrop-filter: blur(2px);
+        }
+
+        .modal.active {
+            display: flex; justify-content: center; align-items: center;
+            animation: fadeIn 0.2s ease;
+        }
+
+        .modal-content {
+            background: var(--md-sys-color-surface); padding: 32px; border-radius: 28px;
+            width: 90%; max-width: 600px; max-height: 90vh; overflow-y: auto;
+            box-shadow: var(--md-elevation-3);
+        }
+
+        .modal-header {
+            display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px;
+        }
+
+        .modal-header h2 {
+            font-size: 1.5rem; font-weight: 400; color: var(--md-sys-color-on-surface);
+            display: flex; align-items: center; gap: 12px;
+        }
+
+        .modal-close {
+            background: none; border: none; font-size: 24px; cursor: pointer;
+            color: var(--md-sys-color-on-surface-variant); width: 40px; height: 40px;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            transition: background-color 0.2s;
+        }
+
+        .modal-close:hover { background-color: var(--md-sys-color-surface-variant); }
+
+        .toast-container {
+            position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+            z-index: 2000; display: flex; flex-direction: column; gap: 8px;
+        }
+        
+        .toast {
+            padding: 14px 24px; background: var(--md-sys-color-on-surface);
+            color: var(--md-sys-color-surface); border-radius: 8px;
+            font-size: 0.875rem; box-shadow: var(--md-elevation-2);
+            animation: slideUp 0.3s cubic-bezier(0.2, 0, 0, 1);
+            display: flex; align-items: center; gap: 12px;
+        }
+
+        .toast i { font-size: 20px; }
+        .toast.success i { color: #81c995; }
+        .toast.error i { color: #f28b82; }
+
+        @keyframes slideUp { from { transform: translateY(100%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+        .empty-state {
+            text-align: center; padding: 64px 24px; color: var(--md-sys-color-on-surface-variant);
+            display: flex; flex-direction: column; align-items: center; gap: 16px;
+        }
+
+        .empty-state i { font-size: 64px; color: var(--md-sys-color-surface-variant); }
+
+        .loading {
+            text-align: center; padding: 48px; color: var(--md-sys-color-on-surface-variant);
+            display: flex; flex-direction: column; align-items: center; gap: 16px;
+        }
+
+        .loading-spinner {
+            border: 4px solid var(--md-sys-color-surface-variant);
+            border-top: 4px solid var(--md-sys-color-primary);
+            border-radius: 50%; width: 48px; height: 48px;
+            animation: spin 1s linear infinite;
+        }
+
+        .import-export-section {
+            padding: 24px; background: var(--md-sys-color-surface-container);
+            border-radius: 16px; margin-bottom: 24px;
+        }
+
+        .import-export-section h3 {
+            margin-bottom: 8px; color: var(--md-sys-color-on-surface);
+            display: flex; align-items: center; gap: 8px;
+        }
+        
+        .import-export-section p {
+            color: var(--md-sys-color-on-surface-variant); margin-bottom: 16px; font-size: 0.875rem;
+        }
+
+        .json-preview {
+            background: #1E1E1E; color: #D4D4D4; padding: 16px; border-radius: 8px;
+            font-family: 'Consolas', 'Monaco', monospace; font-size: 0.875rem;
+            overflow-x: auto; white-space: pre-wrap; max-height: 300px; overflow-y: auto; margin-bottom: 16px;
+        }
+
+        @media (max-width: 768px) {
+            .form-row { flex-direction: column; gap: 0; }
+            .tabs { flex-wrap: wrap; }
+            .prompt-footer { flex-direction: column; align-items: flex-start; gap: 16px; }
+            .prompt-actions { width: 100%; justify-content: flex-end; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <i class="mdi mdi-target header-icon"></i>
+            <h1>提示词注入器</h1>
+            <p>自定义注入提示词到AI上下文中</p>
+        </div>
+
+        <div class="content">
+            <div class="chat-key-selector">
+                <label style="font-weight: 500; color: var(--md-sys-color-on-surface); display:flex; align-items:center; gap:8px;">
+                    <i class="mdi mdi-forum-outline"></i> 会话标识：
+                </label>
+                <input type="text" class="md-input" id="chatKeyInput" placeholder="输入会话键（留空为全局提示词）" value="__global__">
+                <button class="btn btn-filled" onclick="loadPrompts()">
+                    <i class="mdi mdi-refresh"></i> 加载
+                </button>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <i class="mdi mdi-text-box-multiple-outline"></i>
+                    <h3 id="totalCount">0</h3>
+                    <p>总提示词数</p>
+                </div>
+                <div class="stat-card">
+                    <i class="mdi mdi-check-circle-outline"></i>
+                    <h3 id="enabledCount">0</h3>
+                    <p>已启用</p>
+                </div>
+                <div class="stat-card">
+                    <i class="mdi mdi-close-circle-outline"></i>
+                    <h3 id="disabledCount">0</h3>
+                    <p>已禁用</p>
+                </div>
+            </div>
+
+            <div class="tabs">
+                <div class="tab active" data-tab="manage" onclick="switchTab('manage')">
+                    <i class="mdi mdi-format-list-bulleted"></i> 管理提示词
+                </div>
+                <div class="tab" data-tab="create" onclick="switchTab('create')">
+                    <i class="mdi mdi-plus-circle-outline"></i> 创建新提示词
+                </div>
+                <div class="tab" data-tab="import-export" onclick="switchTab('import-export')">
+                    <i class="mdi mdi-swap-horizontal"></i> 导入/导出
+                </div>
+            </div>
+
+            <!-- 管理提示词 -->
+            <div class="tab-content active" id="tab-manage">
+                <div class="batch-actions">
+                    <button class="btn btn-tonal" onclick="selectAll()">
+                        <i class="mdi mdi-checkbox-marked-outline"></i> 全选
+                    </button>
+                    <button class="btn btn-tonal" onclick="deselectAll()">
+                        <i class="mdi mdi-checkbox-blank-outline"></i> 取消全选
+                    </button>
+                    <div style="flex: 1;"></div>
+                    <button class="btn btn-success" onclick="batchToggle(true)">
+                        <i class="mdi mdi-play-circle-outline"></i> 批量启用
+                    </button>
+                    <button class="btn btn-tonal" onclick="batchToggle(false)">
+                        <i class="mdi mdi-pause-circle-outline"></i> 批量禁用
+                    </button>
+                    <button class="btn btn-error" onclick="batchDelete()">
+                        <i class="mdi mdi-delete-outline"></i> 批量删除
+                    </button>
+                </div>
+
+                <div class="prompt-list" id="promptList">
+                    <div class="loading">
+                        <div class="loading-spinner"></div>
+                        <p>加载中...</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 创建新提示词 -->
+            <div class="tab-content" id="tab-create">
+                <form id="createForm" onsubmit="createPrompt(event)">
+                    <div class="form-group">
+                        <label>提示词内容 *</label>
+                        <textarea class="md-input" id="newContent" placeholder="输入要注入的提示词内容..." required></textarea>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>优先级 <span style="font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); font-weight: normal;">(数字越大优先级越高)</span></label>
+                            <input type="number" class="md-input" id="newPriority" value="0" min="0" max="100">
+                        </div>
+                        <div class="form-group">
+                            <label>标签 <span style="font-size: 0.75rem; color: var(--md-sys-color-on-surface-variant); font-weight: normal;">(逗号分隔)</span></label>
+                            <input type="text" class="md-input" id="newTags" placeholder="例如：人设,风格,语言">
+                        </div>
+                    </div>
+
+                    <div class="form-group" style="margin-top: 16px;">
+                        <label class="md-switch-wrapper">
+                            <div class="md-switch">
+                                <input type="checkbox" id="newEnabled" checked>
+                                <span class="switch-track"><span class="switch-thumb"></span></span>
+                            </div>
+                            立即启用
+                        </label>
+                    </div>
+
+                    <div style="margin-top: 32px; text-align: right;">
+                        <button type="submit" class="btn btn-filled">
+                            <i class="mdi mdi-plus"></i> 创建提示词
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 导入/导出 -->
+            <div class="tab-content" id="tab-import-export">
+                <div class="import-export-section">
+                    <h3><i class="mdi mdi-export"></i> 导出提示词</h3>
+                    <p>导出当前会话的所有提示词为 JSON 格式</p>
+                    <button class="btn btn-filled" onclick="exportPrompts()" style="margin-top: 8px;">
+                        <i class="mdi mdi-download"></i> 导出 JSON
+                    </button>
+                    <div id="exportResult" style="margin-top: 16px;"></div>
+                </div>
+
+                <div class="import-export-section" style="margin-top: 24px;">
+                    <h3><i class="mdi mdi-import"></i> 导入提示词</h3>
+                    <p>粘贴 JSON 格式的提示词数据进行导入</p>
+                    <div class="form-group" style="margin-top: 16px;">
+                        <textarea class="md-input" id="importData" placeholder='粘贴JSON数据，例如：[{"content": "提示词内容", "enabled": true, "tags": ["标签1"], "priority": 0}]'></textarea>
+                    </div>
+                    <button class="btn btn-success" onclick="importPrompts()">
+                        <i class="mdi mdi-upload"></i> 导入提示词
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 编辑模态框 -->
+    <div class="modal" id="editModal">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2><i class="mdi mdi-pencil-outline"></i> 编辑提示词</h2>
+                <button class="modal-close" onclick="closeEditModal()" type="button">
+                    <i class="mdi mdi-close"></i>
+                </button>
+            </div>
+            <form onsubmit="updatePrompt(event)">
+                <input type="hidden" id="editId">
+                <div class="form-group">
+                    <label>提示词内容 *</label>
+                    <textarea class="md-input" id="editContent" required></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label>优先级</label>
+                        <input type="number" class="md-input" id="editPriority" min="0" max="100">
+                    </div>
+                    <div class="form-group">
+                        <label>标签（逗号分隔）</label>
+                        <input type="text" class="md-input" id="editTags">
+                    </div>
+                </div>
+                <div class="form-group" style="margin-top: 16px;">
+                    <label class="md-switch-wrapper">
+                        <div class="md-switch">
+                            <input type="checkbox" id="editEnabled">
+                            <span class="switch-track"><span class="switch-thumb"></span></span>
+                        </div>
+                        启用
+                    </label>
+                </div>
+                <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 32px;">
+                    <button type="button" class="btn btn-outlined" onclick="closeEditModal()">取消</button>
+                    <button type="submit" class="btn btn-filled">
+                        <i class="mdi mdi-content-save-outline"></i> 保存
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+
+    <script>
+        const API_BASE = '/plugins/wess09.prompt_injector';
+        let currentChatKey = '__global__';
+        let selectedPrompts = new Set();
+
+        document.addEventListener('DOMContentLoaded', () => {
+            loadPrompts();
+        });
+
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+
+            document.querySelector(`[data-tab="${tabName}"]`).classList.add('active');
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+        }
+
+        async function loadPrompts() {
+            const chatKey = document.getElementById('chatKeyInput').value.trim() || '__global__';
+            currentChatKey = chatKey;
+
+            const promptList = document.getElementById('promptList');
+            promptList.innerHTML = '<div class="loading"><div class="loading-spinner"></div><p>加载中...</p></div>';
+
+            try {
+                const endpoint = chatKey === '__global__'
+                    ? `${API_BASE}/global-prompts`
+                    : `${API_BASE}/prompts/${encodeURIComponent(chatKey)}`;
+
+                const response = await fetch(endpoint);
+                const data = await response.json();
+
+                if (data.success) {
+                    renderPrompts(data.data);
+                    updateStats(data.data);
+                } else {
+                    showToast('加载失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('加载失败: ' + error.message, 'error');
+                promptList.innerHTML = `
+                    <div class="empty-state">
+                        <i class="mdi mdi-wifi-off"></i>
+                        <p>加载失败，请检查网络连接</p>
+                    </div>`;
+            }
+        }
+
+        function renderPrompts(prompts) {
+            const promptList = document.getElementById('promptList');
+
+            if (!prompts || prompts.length === 0) {
+                promptList.innerHTML = `
+                    <div class="empty-state">
+                        <i class="mdi mdi-text-box-search-outline"></i>
+                        <p>暂无提示词</p>
+                        <p style="font-size: 0.875rem;">点击"创建新提示词"标签页添加您的第一个提示词</p>
+                    </div>
+                `;
+                return;
+            }
+
+            prompts.sort((a, b) => b.priority - a.priority);
+
+            promptList.innerHTML = prompts.map(prompt => `
+                <div class="prompt-item ${prompt.enabled ? '' : 'disabled'}" data-id="${prompt.id}">
+                    <div class="prompt-header">
+                        <div class="prompt-meta-top">
+                            <label class="md-checkbox-wrapper">
+                                <input type="checkbox" ${selectedPrompts.has(prompt.id) ? 'checked' : ''}
+                                    onchange="toggleSelect('${prompt.id}', this.checked)">
+                                <span class="md-checkbox"></span>
+                            </label>
+                            <span class="prompt-id">#${prompt.id}</span>
+                            <span class="priority"><i class="mdi mdi-sort-ascending"></i> 优先级: ${prompt.priority}</span>
+                        </div>
+                        <label class="md-switch-wrapper">
+                            <div class="md-switch">
+                                <input type="checkbox" ${prompt.enabled ? 'checked' : ''}
+                                    onchange="toggleEnabled('${prompt.id}', this.checked)">
+                                <span class="switch-track"><span class="switch-thumb"></span></span>
+                            </div>
+                        </label>
+                    </div>
+                    <div class="prompt-content">${escapeHtml(prompt.content)}</div>
+                    ${prompt.tags && prompt.tags.length > 0 ? `
+                        <div class="prompt-tags">
+                            ${prompt.tags.map(tag => `<span class="tag"><i class="mdi mdi-tag-outline"></i>${escapeHtml(tag)}</span>`).join('')}
+                        </div>
+                    ` : ''}
+                    <div class="prompt-footer">
+                        <div class="prompt-dates">
+                            <span><i class="mdi mdi-clock-outline"></i>创建: ${prompt.created_at}</span>
+                            <span><i class="mdi mdi-update"></i>更新: ${prompt.updated_at}</span>
+                        </div>
+                        <div class="prompt-actions">
+                            <button class="btn btn-tonal" onclick="openEditModal('${prompt.id}')">
+                                <i class="mdi mdi-pencil-outline"></i> 编辑
+                            </button>
+                            <button class="btn btn-error" onclick="deletePrompt('${prompt.id}')">
+                                <i class="mdi mdi-delete-outline"></i> 删除
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateStats(prompts) {
+            const total = prompts.length;
+            const enabled = prompts.filter(p => p.enabled).length;
+            const disabled = total - enabled;
+
+            document.getElementById('totalCount').textContent = total;
+            document.getElementById('enabledCount').textContent = enabled;
+            document.getElementById('disabledCount').textContent = disabled;
+        }
+
+        async function createPrompt(event) {
+            event.preventDefault();
+
+            const content = document.getElementById('newContent').value.trim();
+            const priority = parseInt(document.getElementById('newPriority').value) || 0;
+            const tags = document.getElementById('newTags').value.split(',').map(t => t.trim()).filter(t => t);
+            const enabled = document.getElementById('newEnabled').checked;
+
+            if (!content) {
+                showToast('请输入提示词内容', 'error');
+                return;
+            }
+
+            try {
+                const endpoint = currentChatKey === '__global__'
+                    ? `${API_BASE}/global-prompts`
+                    : `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}`;
+
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content, priority, tags, enabled })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast('提示词创建成功！', 'success');
+                    document.getElementById('createForm').reset();
+                    document.getElementById('newEnabled').checked = true;
+                    switchTab('manage');
+                    loadPrompts();
+                } else {
+                    showToast('创建失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('创建失败: ' + error.message, 'error');
+            }
+        }
+
+        async function toggleEnabled(promptId, enabled) {
+            try {
+                const endpoint = currentChatKey === '__global__'
+                    ? `${API_BASE}/global-prompts/${promptId}`
+                    : `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}/${promptId}`;
+
+                const response = await fetch(endpoint, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ enabled })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast(`提示词已${enabled ? '启用' : '禁用'}`, 'success');
+                    loadPrompts();
+                } else {
+                    showToast('操作失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('操作失败: ' + error.message, 'error');
+            }
+        }
+
+        async function deletePrompt(promptId) {
+            if (!confirm('确定要删除这个提示词吗？')) return;
+
+            try {
+                const endpoint = currentChatKey === '__global__'
+                    ? `${API_BASE}/global-prompts/${promptId}`
+                    : `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}/${promptId}`;
+
+                const response = await fetch(endpoint, { method: 'DELETE' });
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast('提示词已删除', 'success');
+                    selectedPrompts.delete(promptId);
+                    loadPrompts();
+                } else {
+                    showToast('删除失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('删除失败: ' + error.message, 'error');
+            }
+        }
+
+        function openEditModal(promptId) {
+            const promptItem = document.querySelector(`.prompt-item[data-id="${promptId}"]`);
+            if (!promptItem) return;
+
+            const content = promptItem.querySelector('.prompt-content').textContent;
+            const priorityText = promptItem.querySelector('.priority').textContent;
+            const priority = parseInt(priorityText.replace(/.*?优先级:\s*/, ''));
+            const enabled = !promptItem.classList.contains('disabled');
+            const tags = Array.from(promptItem.querySelectorAll('.tag')).map(tag => tag.textContent.trim());
+
+            document.getElementById('editId').value = promptId;
+            document.getElementById('editContent').value = content;
+            document.getElementById('editPriority').value = priority;
+            document.getElementById('editTags').value = tags.join(', ');
+            document.getElementById('editEnabled').checked = enabled;
+
+            document.getElementById('editModal').classList.add('active');
+        }
+
+        function closeEditModal() {
+            document.getElementById('editModal').classList.remove('active');
+        }
+
+        async function updatePrompt(event) {
+            event.preventDefault();
+
+            const promptId = document.getElementById('editId').value;
+            const content = document.getElementById('editContent').value.trim();
+            const priority = parseInt(document.getElementById('editPriority').value) || 0;
+            const tags = document.getElementById('editTags').value.split(',').map(t => t.trim()).filter(t => t);
+            const enabled = document.getElementById('editEnabled').checked;
+
+            if (!content) {
+                showToast('请输入提示词内容', 'error');
+                return;
+            }
+
+            try {
+                const endpoint = currentChatKey === '__global__'
+                    ? `${API_BASE}/global-prompts/${promptId}`
+                    : `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}/${promptId}`;
+
+                const response = await fetch(endpoint, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ content, priority, tags, enabled })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast('提示词更新成功！', 'success');
+                    closeEditModal();
+                    loadPrompts();
+                } else {
+                    showToast('更新失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('更新失败: ' + error.message, 'error');
+            }
+        }
+
+        function toggleSelect(promptId, selected) {
+            if (selected) {
+                selectedPrompts.add(promptId);
+            } else {
+                selectedPrompts.delete(promptId);
+            }
+        }
+
+        function selectAll() {
+            document.querySelectorAll('.prompt-item input[type="checkbox"]').forEach(cb => {
+                // Ignore switch checkboxes, only select the standard selection checkboxes
+                if (cb.closest('.md-checkbox-wrapper')) {
+                    cb.checked = true;
+                    selectedPrompts.add(cb.closest('.prompt-item').dataset.id);
+                }
+            });
+        }
+
+        function deselectAll() {
+            document.querySelectorAll('.prompt-item input[type="checkbox"]').forEach(cb => {
+                if (cb.closest('.md-checkbox-wrapper')) {
+                    cb.checked = false;
+                }
+            });
+            selectedPrompts.clear();
+        }
+
+        async function batchToggle(enabled) {
+            if (selectedPrompts.size === 0) {
+                showToast('请先选择要操作的提示词', 'error');
+                return;
+            }
+
+            try {
+                const endpoint = `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}/batch-toggle`;
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        prompt_ids: Array.from(selectedPrompts),
+                        enabled
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    loadPrompts();
+                } else {
+                    showToast('操作失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('操作失败: ' + error.message, 'error');
+            }
+        }
+
+        async function batchDelete() {
+            if (selectedPrompts.size === 0) {
+                showToast('请先选择要删除的提示词', 'error');
+                return;
+            }
+
+            if (!confirm(`确定要删除选中的 ${selectedPrompts.size} 个提示词吗？`)) return;
+
+            try {
+                const endpoint = `${API_BASE}/prompts/${encodeURIComponent(currentChatKey)}/batch-delete`;
+                const response = await fetch(endpoint, {
+                    method: 'DELETE',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(Array.from(selectedPrompts))
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    selectedPrompts.clear();
+                    loadPrompts();
+                } else {
+                    showToast('删除失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('删除失败: ' + error.message, 'error');
+            }
+        }
+
+        async function exportPrompts() {
+            try {
+                const endpoint = `${API_BASE}/export/${encodeURIComponent(currentChatKey)}`;
+                const response = await fetch(endpoint);
+                const data = await response.json();
+
+                if (data.success) {
+                    const jsonStr = JSON.stringify(data.data, null, 2);
+                    document.getElementById('exportResult').innerHTML = `
+                        <div class="json-preview">${escapeHtml(jsonStr)}</div>
+                        <button class="btn btn-tonal" style="margin-top: 8px;" onclick="copyToClipboard('${jsonStr.replace(/'/g, "\\'")}')">
+                            <i class="mdi mdi-clipboard-outline"></i> 复制到剪贴板
+                        </button>
+                    `;
+                } else {
+                    showToast('导出失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('导出失败: ' + error.message, 'error');
+            }
+        }
+
+        async function importPrompts() {
+            const importData = document.getElementById('importData').value.trim();
+
+            if (!importData) {
+                showToast('请输入要导入的JSON数据', 'error');
+                return;
+            }
+
+            try {
+                const prompts = JSON.parse(importData);
+
+                if (!Array.isArray(prompts)) {
+                    showToast('JSON数据格式错误，应为数组', 'error');
+                    return;
+                }
+
+                const endpoint = `${API_BASE}/import/${encodeURIComponent(currentChatKey)}`;
+                const response = await fetch(endpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(prompts)
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    showToast(data.message, 'success');
+                    document.getElementById('importData').value = '';
+                    loadPrompts();
+                } else {
+                    showToast('导入失败: ' + (data.message || '未知错误'), 'error');
+                }
+            } catch (error) {
+                showToast('导入失败: JSON格式错误', 'error');
+            }
+        }
+
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('已复制到剪贴板', 'success');
+            }).catch(() => {
+                showToast('复制失败，请手动复制', 'error');
+            });
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            
+            const icon = type === 'success' ? 'mdi-check-circle' : 'mdi-alert-circle';
+            toast.innerHTML = `<i class="mdi ${icon}"></i> <span>${escapeHtml(message)}</span>`;
+            
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(100%)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
