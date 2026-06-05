@@ -4,6 +4,7 @@ Nekro Agent 提示词注入插件
 允许用户在非人设部分自定义注入提示词，提供WebUI管理界面。
 """
 
+import json
 from typing import Dict, List, Optional
 from datetime import datetime
 
@@ -70,16 +71,17 @@ def get_current_time() -> str:
 
 async def get_all_prompts(chat_key: str) -> Dict[str, PromptItem]:
     """获取所有提示词"""
-    prompts_data = await plugin.store.get(
+    raw = await plugin.store.get(
         chat_key=chat_key,
         store_key="prompts"
     )
-    if not prompts_data:
+    if not raw:
         return {}
-    # 将存储的字典转换为PromptItem对象
-    return {
-        k: PromptItem(**v) for k, v in prompts_data.items()
-    }
+    try:
+        items = json.loads(raw) if isinstance(raw, str) else raw
+        return {k: PromptItem(**v) for k, v in items.items()}
+    except (json.JSONDecodeError, KeyError, TypeError):
+        return {}
 
 async def save_all_prompts(chat_key: str, prompts: Dict[str, PromptItem]):
     """保存所有提示词"""
