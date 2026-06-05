@@ -7,7 +7,10 @@ Nekro Agent 提示词注入插件
 from typing import Dict, List, Optional
 from datetime import datetime
 
+from pathlib import Path as FilePath
+
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from nekro_agent.api.plugin import NekroPlugin, SandboxMethodType, ConfigBase, ExtraField
@@ -170,6 +173,16 @@ async def inject_custom_prompts(_ctx: AgentCtx) -> str:
 def create_router() -> APIRouter:
     """创建WebUI路由"""
     router = APIRouter()
+
+    # ---------- WebUI页面 ----------
+
+    @router.get("/", summary="WebUI管理界面", include_in_schema=False)
+    async def serve_webui():
+        """提供WebUI管理界面的HTML页面"""
+        html_path = FilePath(__file__).parent / "webui.html"
+        if not html_path.exists():
+            raise HTTPException(status_code=404, detail="WebUI文件不存在")
+        return FileResponse(str(html_path), media_type="text/html")
 
     # ---------- 提示词CRUD接口 ----------
 
